@@ -26,6 +26,7 @@ static const void *kYGLWarmFringeKey = &kYGLWarmFringeKey;
 static const void *kYGLDecorationOffKey = &kYGLDecorationOffKey;
 
 static void YGLFreeBitmap(void *info, const void *data, size_t size) {
+    (void)info; (void)size;
     free((void *)data);
 }
 

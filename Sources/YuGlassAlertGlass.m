@@ -224,6 +224,7 @@ static UIImage *YGLSnapshotBehindCard(UIView *card, CGFloat snapshotScale) {
 #pragma mark - Lens texture for CIGlassDistortion
 
 static void YGLReleaseBuffer(void *info, const void *data, size_t size) {
+    (void)info; (void)size;
     free((void *)data);
 }
 
@@ -511,10 +512,12 @@ void YuGlassAlertTeardownGlass(UIView *view) {
         NSDictionary *state = (NSDictionary *)hidden;
         for (UIView *candidate in state[@"hidden"]) candidate.hidden = NO;
         [(NSDictionary *)state[@"colours"] enumerateKeysAndObjectsUsingBlock:^(NSValue *key, UIColor *colour, BOOL *stop) {
+            (void)stop;
             UIView *candidate = (UIView *)[key nonretainedObjectValue];
             candidate.layer.backgroundColor = colour.CGColor;
         }];
         [(NSDictionary *)state[@"effects"] enumerateKeysAndObjectsUsingBlock:^(NSValue *key, UIVisualEffect *effect, BOOL *stop) {
+            (void)stop;
             UIView *candidate = (UIView *)[key nonretainedObjectValue];
             if ([candidate isKindOfClass:[UIVisualEffectView class]]) ((UIVisualEffectView *)candidate).effect = effect;
         }];

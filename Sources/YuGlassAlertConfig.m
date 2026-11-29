@@ -8,6 +8,7 @@
 
 static void yu_glassalert_preferencesDidChange(CFNotificationCenterRef center, void *observer,
                                           CFStringRef name, const void *object, CFDictionaryRef info) {
+    (void)center; (void)name; (void)object; (void)info;
     YuGlassAlertConfig *config = (__bridge YuGlassAlertConfig *)observer;
     dispatch_async(config.reloadQueue, ^{
         [config yu_glassalert_reload];

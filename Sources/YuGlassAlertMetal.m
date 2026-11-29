@@ -205,6 +205,7 @@ static void yglBuildPyramid(id<MTLCommandBuffer> cb, id<MTLTexture> texture) {
 }
 
 static void yglFreeBuffer(void *info, const void *data, size_t size) {
+    (void)info; (void)size;
     free((void *)data);
 }
 

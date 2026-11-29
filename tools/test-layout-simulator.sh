@@ -16,6 +16,9 @@ xcrun clang -target "$arch-apple-ios16.0-simulator" -isysroot "$sdk" -fobjc-arc 
 /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 1' "$work/LayoutHarness.app/Info.plist"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleSupportedPlatforms array' "$work/LayoutHarness.app/Info.plist"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator' "$work/LayoutHarness.app/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :UILaunchScreen dict' "$work/LayoutHarness.app/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :UIDeviceFamily array' "$work/LayoutHarness.app/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :UIDeviceFamily:0 integer 1' "$work/LayoutHarness.app/Info.plist"
 codesign --force --sign - "$work/LayoutHarness.app"
 xcrun simctl install "$simulator" "$work/LayoutHarness.app"
 xcrun simctl launch --console-pty "$simulator" com.yu.glassalert.layouttest 2>&1 | tee test-results/layout-console.log
