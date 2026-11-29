@@ -1,0 +1,48 @@
+name: Build GlassAlert
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Theos (RootHide) and iPhoneOS 16.5 SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ldid dpkg xz
+          export THEOS="$GITHUB_WORKSPACE/theos"
+          git clone --depth 1 --recursive --shallow-submodules https://github.com/roothide/theos.git "$THEOS"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$RUNNER_TEMP/ios-sdks"
+          git -C "$RUNNER_TEMP/ios-sdks" sparse-checkout set iPhoneOS16.5.sdk
+          mkdir -p "$THEOS/sdks"
+          cp -R "$RUNNER_TEMP/ios-sdks/iPhoneOS16.5.sdk" "$THEOS/sdks/"
+          test -d "$THEOS/sdks/iPhoneOS16.5.sdk/System/Library/Frameworks"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+
+      - name: Verify the Metal shader compiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun -sdk iphoneos metal -std=ios-metal2.3 -c Sources/YuGlassAlert.metal -o "$RUNNER_TEMP/glass.air"
+          xcrun -sdk iphoneos metallib "$RUNNER_TEMP/glass.air" -o "$RUNNER_TEMP/glass.metallib"
+          ls -l "$RUNNER_TEMP/glass.metallib"
+
+      - name: Build roothide deb
+        shell: bash
+        run: sh build.sh roothide
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glassalert-roothide
+          path: packages/*.deb
+          if-no-files-found: error

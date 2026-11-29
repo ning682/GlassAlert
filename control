@@ -1,0 +1,9 @@
+Package: com.yu.glassalert
+Name: 玻璃弹窗
+Version: 4.0.0
+Architecture: iphoneos-arm
+Description: 玻璃弹窗
+Maintainer: Ning&鱼教兽
+Author: Ning&鱼教兽
+Section: Yu-Tweaks
+Depends: mobilesubstrate

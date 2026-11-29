@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "name": "GlassAlert",
+  "id": "glassalert",
+  "display_name": "玻璃弹窗",
+  "class_prefix": "YuGlassAlert",
+  "symbol_prefix": "yu_glassalert",
+  "package": "com.yu.glassalert",
+  "bundle": "com.apple.springboard",
+  "sdk_version": "16.5",
+  "minimum_ios": "15.0",
+  "preferences": false,
+  "slider": false,
+  "github_actions": true
+}
