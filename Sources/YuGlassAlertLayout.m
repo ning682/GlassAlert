@@ -184,7 +184,8 @@ static void YGLSpanContent(UIView *card) {
         if (!CGRectEqualToRect(CGRectIntegral(label.frame), CGRectIntegral(frame))) {
             label.frame = frame;
         }
-        label.preferredMaxLayoutWidth = target;
+        if (fabs(label.preferredMaxLayoutWidth - target) > 0.01)
+            label.preferredMaxLayoutWidth = target;
     }
 }
 
@@ -257,9 +258,9 @@ static void YGLStylePill(UIView *actionView, UIView *card, BOOL dark, CGFloat sc
             NSMutableAttributedString *text = [label.attributedText mutableCopy];
             [text addAttribute:NSForegroundColorAttributeName value:[UIColor whiteColor]
                          range:NSMakeRange(0, text.length)];
-            label.attributedText = text;
+            if (![label.attributedText isEqualToAttributedString:text]) label.attributedText = text;
         }
-        label.textColor = [UIColor whiteColor];
+        if (![label.textColor isEqual:[UIColor whiteColor]]) label.textColor = [UIColor whiteColor];
     }
     [CATransaction commit];
 }
@@ -411,7 +412,7 @@ static void YGLLayoutThreeActions(UIView *card, NSArray<UIView *> *actions, CGFl
     for (UIView *action in actions) YGLExpandActionAncestors(action, card, envelope, state);
     for (NSUInteger index = 0; index < actions.count; index++) {
         UIView *action = actions[index];
-        action.transform = CGAffineTransformIdentity;
+        if (!CGAffineTransformIsIdentity(action.transform)) action.transform = CGAffineTransformIdentity;
         CGRect target = CGRectMake(20.0, firstTop + index * 60.0,
                                    CGRectGetWidth(card.bounds) - 40.0, 50.0);
         YGLSaveThreeView(state, action);
