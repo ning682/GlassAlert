@@ -181,7 +181,11 @@ static void YGLSpanContent(UIView *card) {
 
         CGRect wanted = CGRectMake(kYGLContentInset, currentInCard.origin.y, target, fit.height);
         CGRect frame = [card convertRect:wanted toView:parent];
-        if (!CGRectEqualToRect(CGRectIntegral(label.frame), CGRectIntegral(frame))) {
+        CGRect previous = label.frame;
+        if (fabs(previous.origin.x - frame.origin.x) > 0.1 ||
+            fabs(previous.origin.y - frame.origin.y) > 0.1 ||
+            fabs(previous.size.width - frame.size.width) > 0.1 ||
+            fabs(previous.size.height - frame.size.height) > 0.1) {
             label.frame = frame;
         }
         if (fabs(label.preferredMaxLayoutWidth - target) > 0.01)
@@ -379,8 +383,11 @@ static void YGLExpandActionAncestors(UIView *action, UIView *card, CGRect target
         frame.origin.x += expanded.origin.x - oldOrigin.x;
         frame.origin.y += expanded.origin.y - oldOrigin.y;
         frame.size = expanded.size;
+        BOOL autoresizes = parent.autoresizesSubviews;
+        parent.autoresizesSubviews = NO;
         parent.frame = frame;
         parent.bounds = expanded;
+        parent.autoresizesSubviews = autoresizes;
     }
 }
 
@@ -417,7 +424,9 @@ static void YGLLayoutThreeActions(UIView *card, NSArray<UIView *> *actions, CGFl
                                    CGRectGetWidth(card.bounds) - 40.0, 50.0);
         YGLSaveThreeView(state, action);
         CGRect frame = [card convertRect:target toView:action.superview];
-        if (!CGRectEqualToRect(action.frame, frame)) {
+        CGRect oldFrame = action.frame;
+        if (fabs(oldFrame.origin.x - frame.origin.x) > 0.1 || fabs(oldFrame.origin.y - frame.origin.y) > 0.1 ||
+            fabs(oldFrame.size.width - frame.size.width) > 0.1 || fabs(oldFrame.size.height - frame.size.height) > 0.1) {
             action.frame = frame;
             [action setNeedsLayout];
             [action layoutIfNeeded];
