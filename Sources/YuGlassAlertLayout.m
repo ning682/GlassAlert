@@ -152,14 +152,6 @@ static void YGLSpanContent(UIView *card) {
     }
 }
 
-static BOOL YGLLayoutHasContent(UIView *view) {
-    if ([view isKindOfClass:[UILabel class]] || [view isKindOfClass:[UIButton class]]) return YES;
-    for (UIView *sub in view.subviews) {
-        if (YGLLayoutHasContent(sub)) return YES;
-    }
-    return NO;
-}
-
 static UILabel *YGLFindLabel(UIView *view) {
     if ([view isKindOfClass:[UILabel class]]) return (UILabel *)view;
     for (UIView *sub in view.subviews) {
