@@ -405,12 +405,15 @@ static void YGLLayoutThreeActions(UIView *card, NSArray<UIView *> *actions, CGFl
     CGRect bounds = card.bounds;
     bounds.size.height = height;
     if (!CGRectEqualToRect(card.bounds, bounds)) card.bounds = bounds;
+    // Finish all shared container resizing before assigning any row frame:
+    // resizing a later row's ancestor can otherwise move earlier siblings.
+    CGRect envelope = CGRectMake(20.0, firstTop, CGRectGetWidth(card.bounds) - 40.0, 170.0);
+    for (UIView *action in actions) YGLExpandActionAncestors(action, card, envelope, state);
     for (NSUInteger index = 0; index < actions.count; index++) {
         UIView *action = actions[index];
         action.transform = CGAffineTransformIdentity;
         CGRect target = CGRectMake(20.0, firstTop + index * 60.0,
                                    CGRectGetWidth(card.bounds) - 40.0, 50.0);
-        YGLExpandActionAncestors(action, card, target, state);
         YGLSaveThreeView(state, action);
         CGRect frame = [card convertRect:target toView:action.superview];
         if (!CGRectEqualToRect(action.frame, frame)) {

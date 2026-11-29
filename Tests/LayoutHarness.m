@@ -55,7 +55,7 @@ static void VerifyGeometry(UIView *card, NSString *name, BOOL hitTests) {
         UIView *action = actions[i];
         CGRect rect = [action convertRect:action.bounds toView:card];
         Check(Near(rect.origin.x, 20) && Near(rect.size.width, card.bounds.size.width - 40),
-              [name stringByAppendingString:@": horizontal inset"]);
+              [NSString stringWithFormat:@"%@: horizontal inset row=%lu rect=%@ card=%@", name, (unsigned long)i, NSStringFromCGRect(rect), NSStringFromCGRect(card.bounds)]);
         Check(Near(rect.size.height, 50), [name stringByAppendingString:@": pill height"]);
         Check(Near(rect.origin.y - previousBottom, 10), [name stringByAppendingString:@": content/row spacing"]);
         previousBottom = CGRectGetMaxY(rect);

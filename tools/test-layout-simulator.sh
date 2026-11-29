@@ -18,7 +18,7 @@ xcrun clang -target "$arch-apple-ios16.0-simulator" -isysroot "$sdk" -fobjc-arc 
 /usr/libexec/PlistBuddy -c 'Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator' "$work/LayoutHarness.app/Info.plist"
 codesign --force --sign - "$work/LayoutHarness.app"
 xcrun simctl install "$simulator" "$work/LayoutHarness.app"
-xcrun simctl launch --console "$simulator" com.yu.glassalert.layouttest 2>&1 | tee test-results/layout-console.log
+xcrun simctl launch --console-pty "$simulator" com.yu.glassalert.layouttest 2>&1 | tee test-results/layout-console.log
 container=$(xcrun simctl get_app_container "$simulator" com.yu.glassalert.layouttest data)
 cp "$container/Documents/layout-report.json" test-results/layout-report.json
 python3 -c 'import json; r=json.load(open("test-results/layout-report.json")); assert r["status"]=="passed" and r["checks"]>100; print(r)'
