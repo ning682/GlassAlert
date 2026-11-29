@@ -353,92 +353,28 @@ static void YGLApplyLayoutNow(UIView *card) {
     YGLWidenCard(card);
     YGLSpanContent(card);
 
-    if (actions.count != 2) {
-        // Keep UIKit's rows and hit targets; move the group just enough to
-        // mirror the title inset, then inset each visible capsule inside its row.
-        CGFloat inset = actions.count >= 3 ? 8.0 : 0.0;
-        CGFloat shift = 0.0;
-        if (actions.count >= 3) {
-            CGFloat contentBottom = 0.0;
-            CGFloat bottomInset = YGLTitleTopInset(card, actions, &contentBottom);
-            for (UIView *actionView in actions) actionView.transform = CGAffineTransformIdentity;
-            CGFloat firstTop = CGRectGetMinY([actions.firstObject convertRect:actions.firstObject.bounds toView:card]);
-            CGFloat lastBottom = CGRectGetMaxY([actions.lastObject convertRect:actions.lastObject.bounds toView:card]);
-            shift = MIN(0.0, size.height - bottomInset - inset - lastBottom);
-            shift = MIN(0.0, MAX(shift, MAX(-20.0, contentBottom + 12.0 - firstTop)));
-        }
-        for (UIView *actionView in actions) {
-            actionView.transform = CGAffineTransformMakeTranslation(0.0, shift);
-            YGLStylePill(actionView, card, dark, scale, actions.count >= 3 ? 12.0 : 0.0, inset);
-        }
-        return;
+    // Keep UIKit's action frames and hit targets. Create visible gaps by
+    // insetting only the colored pill layer inside each native action row.
+    CGFloat contentBottom = 0.0;
+    CGFloat topInset = YGLTitleTopInset(card, actions, &contentBottom);
+    for (UIView *actionView in actions) actionView.transform = CGAffineTransformIdentity;
+
+    CGFloat shift = 0.0;
+    CGFloat verticalInset = actions.count >= 3 ? 7.0 : 3.0;
+    if (actions.count >= 2) {
+        UIView *first = actions.firstObject;
+        UIView *last = actions.lastObject;
+        CGFloat firstTop = CGRectGetMinY([first convertRect:first.bounds toView:card]);
+        CGFloat lastBottom = CGRectGetMaxY([last convertRect:last.bounds toView:card]);
+        CGFloat neededUp = lastBottom + topInset + verticalInset - size.height;
+        CGFloat allowedDown = firstTop - contentBottom - 10.0;
+        shift = -MAX(0.0, MIN(neededUp, MAX(0.0, allowedDown)));
     }
 
-    UIView *top = actions[0];
-    UIView *bottom = actions[1];
-    UIView *container = bottom.superview;
-    if (container == nil || top.superview != container) {
-        for (UIView *actionView in actions) YGLStylePill(actionView, card, dark, scale, 8.0, 4.0);
-        return;
-    }
-    if (objc_getAssociatedObject(bottom, &kYGLPillSavedFrameKey) == nil) {
-        const CGRect originalTop = top.frame;
-        const CGRect originalBottom = bottom.frame;
-        objc_setAssociatedObject(bottom, &kYGLPillSavedFrameKey, [NSValue valueWithCGRect:originalBottom],
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        objc_setAssociatedObject(top, &kYGLPillSavedFrameKey, [NSValue valueWithCGRect:originalTop],
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        (void)originalBottom;
-        (void)originalTop;
+    CGFloat horizontalInset = actions.count >= 3 ? 4.0 : 8.0;
+    for (UIView *actionView in actions) {
+        actionView.transform = CGAffineTransformMakeTranslation(0.0, shift);
+        YGLStylePill(actionView, card, dark, scale, horizontalInset, verticalInset);
     }
 
-    // iOS 26 proportions, measured off the reference alert: the pills are 31.5%
-    // of the card height, 8% off the bottom, 5% in from the sides.
-    const CGFloat sideInset = MAX(size.width * 0.07, 20.0);
-    const CGFloat pillGap = MAX(size.width * 0.055, 16.0);
-    const CGFloat pillHeight = MIN(MIN(CGRectGetHeight(top.bounds), CGRectGetHeight(bottom.bounds)), 48.0);
-    const CGFloat bottomInset = YGLTitleTopInset(card, actions, NULL);
-
-    const CGFloat pillWidth = (size.width - 2.0 * sideInset - pillGap) * 0.5;
-    if (pillWidth < 40.0) return;
-    const CGFloat pillY = size.height - bottomInset - pillHeight;
-
-    CGRect leftInCard = CGRectMake(sideInset, pillY, pillWidth, pillHeight);
-    CGRect rightInCard = CGRectMake(sideInset + pillWidth + pillGap, pillY, pillWidth, pillHeight);
-
-    CGRect left = [card convertRect:leftInCard toView:container];
-    CGRect right = [card convertRect:rightInCard toView:container];
-
-    // The actions container should only hold the two rows; anything else in it
-    // is a separator or a decoration.
-    for (UIView *sibling in container.subviews) {
-        if (sibling == top || sibling == bottom) continue;
-        if (![sibling ygl_isActionView] && YGLLayoutHasContent(sibling) == NO) sibling.hidden = YES;
-    }
-
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    // Width/x via frame (unconstrained, sticks); y via a pure translation
-    // transform so Auto Layout cannot pull the rows back to the bottom.
-    top.transform = CGAffineTransformIdentity;
-    CGRect topFrame = top.frame;
-    CGRect topWanted = topFrame;
-    topWanted.origin.x = left.origin.x;
-    topWanted.size.width = left.size.width;
-    if (!CGRectEqualToRect(topFrame, topWanted)) top.frame = topWanted;
-    CGAffineTransform topShift = CGAffineTransformMakeTranslation(0, left.origin.y - topWanted.origin.y);
-    if (!CGAffineTransformEqualToTransform(top.transform, topShift)) top.transform = topShift;
-
-    bottom.transform = CGAffineTransformIdentity;
-    CGRect bottomFrame = bottom.frame;
-    CGRect bottomWanted = bottomFrame;
-    bottomWanted.origin.x = right.origin.x;
-    bottomWanted.size.width = right.size.width;
-    if (!CGRectEqualToRect(bottomFrame, bottomWanted)) bottom.frame = bottomWanted;
-    CGAffineTransform bottomShift = CGAffineTransformMakeTranslation(0, right.origin.y - bottomWanted.origin.y);
-    if (!CGAffineTransformEqualToTransform(bottom.transform, bottomShift)) bottom.transform = bottomShift;
-    [CATransaction commit];
-
-    YGLStylePill(top, card, dark, scale, 6.0, 4.0);
-    YGLStylePill(bottom, card, dark, scale, 6.0, 4.0);
 }
