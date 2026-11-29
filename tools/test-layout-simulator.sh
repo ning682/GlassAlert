@@ -22,7 +22,7 @@ xcrun clang -target "$arch-apple-ios16.0-simulator" -isysroot "$sdk" -fobjc-arc 
 codesign --force --sign - "$work/LayoutHarness.app"
 xcrun simctl install "$simulator" "$work/LayoutHarness.app"
 set +e
-(timeout 300 xcrun simctl launch --console-pty "$simulator" com.yu.glassalert.layouttest 2>&1) | tee test-results/layout-console.log
+python3 -c 'import subprocess,sys; p=subprocess.run(sys.argv[1:],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=300); sys.stdout.buffer.write(p.stdout); sys.exit(p.returncode)' xcrun simctl launch --console-pty "$simulator" com.yu.glassalert.layouttest 2>&1 | tee test-results/layout-console.log
 launch_status=${PIPESTATUS[0]}
 set -e
 if [ "$launch_status" -ne 0 ]; then
