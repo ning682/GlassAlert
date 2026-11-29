@@ -10,17 +10,10 @@
 // iOS 26 button metrics (points).
 static const CGFloat kYGLContentInset = 15.0;
 static const CGFloat kYGLWideCardWidth = 328.0;
-static const CGFloat kYGLExtraCardHeight = 112.0;
 
 static const void *kYGLPillLayerKey = &kYGLPillLayerKey;
 static const void *kYGLPillSavedFrameKey = &kYGLPillSavedFrameKey;
 static const void *kYGLWideCardKey = &kYGLWideCardKey;
-static const void *kYGLCardHeightConstraintKey = &kYGLCardHeightConstraintKey;
-static const void *kYGLCardCenterConstraintKey = &kYGLCardCenterConstraintKey;
-static const void *kYGLCardBaseHeightKey = &kYGLCardBaseHeightKey;
-static const void *kYGLCardOriginalHeightConstantKey = &kYGLCardOriginalHeightConstantKey;
-static const void *kYGLCardOwnHeightConstraintKey = &kYGLCardOwnHeightConstraintKey;
-static const void *kYGLCardBaseCenterConstantKey = &kYGLCardBaseCenterConstantKey;
 
 static const void *kYGLHiddenHairlinesKey = &kYGLHiddenHairlinesKey;
 
@@ -238,65 +231,6 @@ static void YGLStylePill(UIView *actionView, UIView *card, BOOL dark, CGFloat sc
     [CATransaction commit];
 }
 
-// Give the alert extra vertical room while keeping its original top edge fixed.
-// The height and center constraints are retained on the card and updated on
-// every pass, so UIKit's presentation relayout cannot compress the action row.
-static BOOL YGLConstraintIsHeightForCard(NSLayoutConstraint *constraint, UIView *card) {
-    return (constraint.firstItem == card && constraint.firstAttribute == NSLayoutAttributeHeight) ||
-           (constraint.secondItem == card && constraint.secondAttribute == NSLayoutAttributeHeight);
-}
-
-static void YGLExpandCardDownward(UIView *card) {
-    if (card.superview == nil) return;
-    NSNumber *baseValue = objc_getAssociatedObject(card, &kYGLCardBaseHeightKey);
-    CGFloat baseHeight = baseValue != nil ? baseValue.doubleValue : CGRectGetHeight(card.bounds);
-    if (baseHeight < 120.0) return;
-    if (baseValue == nil) {
-        objc_setAssociatedObject(card, &kYGLCardBaseHeightKey, @(baseHeight), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-
-    NSLayoutConstraint *height = objc_getAssociatedObject(card, &kYGLCardHeightConstraintKey);
-    if (height == nil) {
-        UIView *constraintOwner = card.superview;
-        while (constraintOwner != nil && height == nil) {
-            for (NSLayoutConstraint *constraint in constraintOwner.constraints) {
-                if (YGLConstraintIsHeightForCard(constraint, card)) { height = constraint; break; }
-            }
-            constraintOwner = constraintOwner.superview;
-        }
-        if (height == nil) {
-            height = [card.heightAnchor constraintEqualToConstant:baseHeight + kYGLExtraCardHeight];
-            height.priority = 999.0;
-            height.active = YES;
-        }
-        objc_setAssociatedObject(card, &kYGLCardHeightConstraintKey, height, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    height.constant = baseHeight + kYGLExtraCardHeight;
-
-    NSLayoutConstraint *center = objc_getAssociatedObject(card, &kYGLCardCenterConstraintKey);
-    if (center == nil) {
-        UIView *constraintOwner = card.superview;
-        while (constraintOwner != nil && center == nil) {
-            for (NSLayoutConstraint *constraint in constraintOwner.constraints) {
-                BOOL centerY = (constraint.firstItem == card && constraint.firstAttribute == NSLayoutAttributeCenterY) ||
-                               (constraint.secondItem == card && constraint.secondAttribute == NSLayoutAttributeCenterY);
-                if (centerY) { center = constraint; break; }
-            }
-            constraintOwner = constraintOwner.superview;
-        }
-        if (center != nil) objc_setAssociatedObject(card, &kYGLCardCenterConstraintKey, center, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (center != nil && objc_getAssociatedObject(card, &kYGLCardBaseCenterConstantKey) == nil) {
-        NSNumber *baseCenter = objc_getAssociatedObject(card, &kYGLCardBaseCenterConstantKey);
-        if (baseCenter == nil) {
-            baseCenter = @(center.constant);
-            objc_setAssociatedObject(card, &kYGLCardBaseCenterConstantKey, baseCenter, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        CGFloat direction = center.firstItem == card ? 1.0 : -1.0;
-        center.constant = baseCenter.doubleValue + direction * kYGLExtraCardHeight * 0.5;
-    }
-}
-
 static void YGLRestoreFrame(UIView *actionView) {
     NSValue *saved = objc_getAssociatedObject(actionView, &kYGLPillSavedFrameKey);
     if (saved != nil) {
@@ -337,16 +271,6 @@ static void YGLWidenCard(UIView *card) {
 
 void YuGlassAlertTeardownLayout(UIView *card) {
     if (card == nil) return;
-    NSLayoutConstraint *height = objc_getAssociatedObject(card, &kYGLCardHeightConstraintKey);
-    NSNumber *baseHeight = objc_getAssociatedObject(card, &kYGLCardBaseHeightKey);
-    if (height != nil && baseHeight != nil) height.constant = baseHeight.doubleValue;
-    NSLayoutConstraint *center = objc_getAssociatedObject(card, &kYGLCardCenterConstraintKey);
-    NSNumber *baseCenter = objc_getAssociatedObject(card, &kYGLCardBaseCenterConstantKey);
-    if (center != nil && baseCenter != nil) center.constant = baseCenter.doubleValue;
-    objc_setAssociatedObject(card, &kYGLCardHeightConstraintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(card, &kYGLCardCenterConstraintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(card, &kYGLCardBaseHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(card, &kYGLCardBaseCenterConstantKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     for (UIView *actionView in YGLCollectActionViews(card)) {
         YGLRestoreFrame(actionView);
         CALayer *pill = objc_getAssociatedObject(actionView, &kYGLPillLayerKey);
@@ -398,8 +322,6 @@ static void YGLApplyLayoutNow(UIView *card) {
     BOOL dark = (card.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
     CGFloat scale = card.window.screen.scale > 0 ? card.window.screen.scale : 3.0;
 
-    YGLExpandCardDownward(card);
-    [card.superview setNeedsLayout];
     YGLHideHairlines(card);
     YGLWidenCard(card);
     YGLSpanContent(card);
