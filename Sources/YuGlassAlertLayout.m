@@ -429,7 +429,9 @@ static void YGLLayoutThreeActions(UIView *card, NSArray<UIView *> *actions, CGFl
             fabs(oldFrame.size.width - frame.size.width) > 0.1 || fabs(oldFrame.size.height - frame.size.height) > 0.1) {
             action.frame = frame;
             [action setNeedsLayout];
-            [action layoutIfNeeded];
+            // Let UIKit perform private action layout in its normal pass. Calling
+            // layoutIfNeeded here can synchronously re-enter the alert card's
+            // layoutSubviews while its hierarchy is being resized.
             // Private action layout may reassign its frame.
             if (!CGRectEqualToRect(action.frame, frame)) action.frame = frame;
         }
