@@ -373,6 +373,14 @@ static void YGLExpandActionAncestors(UIView *action, UIView *card, CGRect target
     for (UIView *parent = action.superview; parent != nil && parent != card; parent = parent.superview)
         [parents insertObject:parent atIndex:0];
     for (UIView *parent in parents) {
+        // UIKit owns geometry for constraint-managed alert containers. Writing
+        // their frame/bounds fights the next constraint pass and can keep
+        // layoutIfNeeded alive indefinitely. Let Auto Layout size those; only
+        // expand legacy autoresizing containers that have no constraint owner.
+        if (!parent.translatesAutoresizingMaskIntoConstraints) {
+            parent.clipsToBounds = NO;
+            continue;
+        }
         CGRect local = [card convertRect:target toView:parent];
         CGRect expanded = CGRectUnion(parent.bounds, local);
         if (CGRectEqualToRect(expanded, parent.bounds)) continue;
