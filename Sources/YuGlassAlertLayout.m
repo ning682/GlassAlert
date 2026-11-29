@@ -14,6 +14,42 @@ static const CGFloat kYGLWideCardWidth = 328.0;
 static const void *kYGLPillLayerKey = &kYGLPillLayerKey;
 static const void *kYGLPillSavedFrameKey = &kYGLPillSavedFrameKey;
 static const void *kYGLWideCardKey = &kYGLWideCardKey;
+static const void *kYGLThreeStateKey = &kYGLThreeStateKey;
+static const void *kYGLLayoutBusyKey = &kYGLLayoutBusyKey;
+static const void *kYGLPendingLayoutKey = &kYGLPendingLayoutKey;
+
+// Retain only descendants while the card owns this snapshot; never retain the
+// card itself (that would create an associated-object cycle).
+@interface YGLThreeState : NSObject
+@property(nonatomic) CGRect cardBounds;
+@property(nonatomic, strong) NSLayoutConstraint *heightConstraint;
+@property(nonatomic, strong) NSMutableArray<UIView *> *views;
+@property(nonatomic, strong) NSMutableArray<NSValue *> *frames;
+@property(nonatomic, strong) NSMutableArray<NSValue *> *bounds;
+@end
+@implementation YGLThreeState
+@end
+
+static void YGLSaveThreeView(YGLThreeState *state, UIView *view) {
+    if ([state.views containsObject:view]) return;
+    [state.views addObject:view];
+    [state.frames addObject:[NSValue valueWithCGRect:view.frame]];
+    [state.bounds addObject:[NSValue valueWithCGRect:view.bounds]];
+}
+
+static void YGLRestoreThreeActions(UIView *card) {
+    YGLThreeState *state = objc_getAssociatedObject(card, &kYGLThreeStateKey);
+    if (state == nil) return;
+    state.heightConstraint.active = NO;
+    card.bounds = state.cardBounds;
+    // Parents were saved before children; restore their coordinate spaces first.
+    for (NSUInteger i = 0; i < state.views.count; i++) {
+        UIView *view = state.views[i];
+        view.frame = state.frames[i].CGRectValue;
+        view.bounds = state.bounds[i].CGRectValue;
+    }
+    objc_setAssociatedObject(card, &kYGLThreeStateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 
 static const void *kYGLHiddenHairlinesKey = &kYGLHiddenHairlinesKey;
 
@@ -179,6 +215,7 @@ static void YGLStylePill(UIView *actionView, UIView *card, BOOL dark, CGFloat sc
     const CGSize size = actionView.bounds.size;
     if (size.width < 8.0 || size.height < 8.0) return;
     (void)card;
+    (void)dark;
     (void)scale;
     horizontalInset = MIN(horizontalInset, MAX(0.0, (size.width - 80.0) * 0.5));
     verticalInset = MIN(verticalInset, MAX(0.0, (size.height - 32.0) * 0.5));
@@ -267,6 +304,9 @@ static void YGLWidenCard(UIView *card) {
 
 void YuGlassAlertTeardownLayout(UIView *card) {
     if (card == nil) return;
+    NSInteger generation = [objc_getAssociatedObject(card, &kYGLPendingLayoutKey) integerValue] + 1;
+    objc_setAssociatedObject(card, &kYGLPendingLayoutKey, @(generation), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    YGLRestoreThreeActions(card);
     for (UIView *actionView in YGLCollectActionViews(card)) {
         actionView.transform = CGAffineTransformIdentity;
         YGLRestoreFrame(actionView);
@@ -277,13 +317,12 @@ void YuGlassAlertTeardownLayout(UIView *card) {
     YGLRestoreHairlines(card);
 }
 
-static const void *kYGLPendingLayoutKey = &kYGLPendingLayoutKey;
-
 static void YGLApplyLayoutNow(UIView *card);
 
 // Apply at once, then once more after the presentation animation has settled:
 // the alert re-lays out while it animates in, and the last pass has to win.
 void YuGlassAlertApplyLayout(UIView *card) {
+    if (card == nil || [objc_getAssociatedObject(card, &kYGLLayoutBusyKey) boolValue]) return;
     YGLApplyLayoutNow(card);
 
     const NSInteger generation = [objc_getAssociatedObject(card, &kYGLPendingLayoutKey) integerValue] + 1;
@@ -320,8 +359,76 @@ static CGFloat YGLTitleTopInset(UIView *card, NSArray<UIView *> *actions, CGFloa
     return firstY == CGFLOAT_MAX ? 20.0 : MIN(MAX(firstY, 16.0), 30.0);
 }
 
+// Three-action geometry is derived from the measured content, never from a
+// previous card height. Keep the native hierarchy and action objects intact.
+static void YGLExpandActionAncestors(UIView *action, UIView *card, CGRect target,
+                                     YGLThreeState *state) {
+    // Outside-in: child geometry must be measured in its final parent space.
+    NSMutableArray<UIView *> *parents = [NSMutableArray array];
+    for (UIView *parent = action.superview; parent != nil && parent != card; parent = parent.superview)
+        [parents insertObject:parent atIndex:0];
+    for (UIView *parent in parents) {
+        CGRect local = [card convertRect:target toView:parent];
+        CGRect expanded = CGRectUnion(parent.bounds, local);
+        if (CGRectEqualToRect(expanded, parent.bounds)) continue;
+        YGLSaveThreeView(state, parent);
+        // Preserve the mapping of existing content when expanding left/up.
+        CGPoint oldOrigin = parent.bounds.origin;
+        CGRect frame = parent.frame;
+        frame.origin.x += expanded.origin.x - oldOrigin.x;
+        frame.origin.y += expanded.origin.y - oldOrigin.y;
+        frame.size = expanded.size;
+        parent.frame = frame;
+        parent.bounds = expanded;
+    }
+}
+
+static void YGLLayoutThreeActions(UIView *card, NSArray<UIView *> *actions, CGFloat contentBottom,
+                                  BOOL dark, CGFloat scale) {
+    const CGFloat firstTop = contentBottom + 12.0;
+    const CGFloat height = firstTop + 3.0 * 50.0 + 2.0 * 10.0 + 15.5;
+    YGLThreeState *state = objc_getAssociatedObject(card, &kYGLThreeStateKey);
+    if (state == nil) {
+        state = [YGLThreeState new];
+        state.cardBounds = card.bounds;
+        state.views = [NSMutableArray array];
+        state.frames = [NSMutableArray array];
+        state.bounds = [NSMutableArray array];
+        state.heightConstraint = [card.heightAnchor constraintEqualToConstant:height];
+        state.heightConstraint.priority = 999.0;
+        state.heightConstraint.identifier = @"YuGlassAlert.threeActionHeight";
+        objc_setAssociatedObject(card, &kYGLThreeStateKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        state.heightConstraint.active = YES;
+    }
+    if (fabs(state.heightConstraint.constant - height) > 0.01)
+        state.heightConstraint.constant = height;
+    CGRect bounds = card.bounds;
+    bounds.size.height = height;
+    if (!CGRectEqualToRect(card.bounds, bounds)) card.bounds = bounds;
+    for (NSUInteger index = 0; index < actions.count; index++) {
+        UIView *action = actions[index];
+        action.transform = CGAffineTransformIdentity;
+        CGRect target = CGRectMake(20.0, firstTop + index * 60.0,
+                                   CGRectGetWidth(card.bounds) - 40.0, 50.0);
+        YGLExpandActionAncestors(action, card, target, state);
+        YGLSaveThreeView(state, action);
+        CGRect frame = [card convertRect:target toView:action.superview];
+        if (!CGRectEqualToRect(action.frame, frame)) {
+            action.frame = frame;
+            [action setNeedsLayout];
+            [action layoutIfNeeded];
+            // Private action layout may reassign its frame.
+            if (!CGRectEqualToRect(action.frame, frame)) action.frame = frame;
+        }
+        YGLStylePill(action, card, dark, scale, 0.0, 0.0);
+    }
+}
+
 static void YGLApplyLayoutNow(UIView *card) {
-    if (card == nil || card.window == nil) return;
+    if (card == nil || card.window == nil ||
+        [objc_getAssociatedObject(card, &kYGLLayoutBusyKey) boolValue]) return;
+    objc_setAssociatedObject(card, &kYGLLayoutBusyKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    @try {
 
     if (!YGLiOS26ButtonsEnabled()) {
         YuGlassAlertTeardownLayout(card);
@@ -336,6 +443,7 @@ static void YGLApplyLayoutNow(UIView *card) {
     if (screenWidth > 0 && size.width > screenWidth * 0.9) return;
 
     NSArray<UIView *> *actions = YGLCollectActionViews(card);
+    if (actions.count != 3) YGLRestoreThreeActions(card);
     if (actions.count == 0) return;
 
     BOOL dark = (card.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
@@ -349,6 +457,10 @@ static void YGLApplyLayoutNow(UIView *card) {
     // insetting only the colored pill layer inside each native action row.
     CGFloat contentBottom = 0.0;
     CGFloat topInset = YGLTitleTopInset(card, actions, &contentBottom);
+    if (actions.count == 3) {
+        YGLLayoutThreeActions(card, actions, contentBottom, dark, scale);
+        return;
+    }
     for (UIView *actionView in actions) actionView.transform = CGAffineTransformIdentity;
 
     CGFloat shift = 0.0;
@@ -369,4 +481,7 @@ static void YGLApplyLayoutNow(UIView *card) {
         YGLStylePill(actionView, card, dark, scale, horizontalInset, verticalInset);
     }
 
+    } @finally {
+        objc_setAssociatedObject(card, &kYGLLayoutBusyKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
 }
