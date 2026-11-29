@@ -13,6 +13,7 @@ static const CGFloat kYGLWideCardWidth = 328.0;
 
 static const void *kYGLPillLayerKey = &kYGLPillLayerKey;
 static const void *kYGLPillSavedFrameKey = &kYGLPillSavedFrameKey;
+static const void *kYGLPillTargetFrameKey = &kYGLPillTargetFrameKey;
 static const void *kYGLWideCardKey = &kYGLWideCardKey;
 
 static const void *kYGLHiddenHairlinesKey = &kYGLHiddenHairlinesKey;
@@ -273,6 +274,7 @@ void YuGlassAlertTeardownLayout(UIView *card) {
     if (card == nil) return;
     for (UIView *actionView in YGLCollectActionViews(card)) {
         YGLRestoreFrame(actionView);
+        objc_setAssociatedObject(actionView, &kYGLPillTargetFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         CALayer *pill = objc_getAssociatedObject(actionView, &kYGLPillLayerKey);
         [pill removeFromSuperlayer];
         objc_setAssociatedObject(actionView, &kYGLPillLayerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -301,6 +303,29 @@ void YuGlassAlertApplyLayout(UIView *card) {
     });
 }
 
+static CGFloat YGLTopContentInset(UIView *card) {
+    CGFloat firstLabelY = CGFLOAT_MAX;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:card];
+    NSUInteger guard = 0;
+    while (queue.count > 0 && guard++ < 800) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        for (UIView *sub in view.subviews) {
+            if ([sub isKindOfClass:[UILabel class]] && !sub.hidden) {
+                BOOL belongsToAction = NO;
+                for (UIView *ancestor = sub.superview; ancestor != nil && ancestor != card; ancestor = ancestor.superview) {
+                    if ([ancestor ygl_isActionView]) { belongsToAction = YES; break; }
+                }
+                CGRect rect = [sub convertRect:sub.bounds toView:card];
+                if (!belongsToAction && rect.size.height > 0 && CGRectGetMinY(rect) > 0)
+                    firstLabelY = MIN(firstLabelY, CGRectGetMinY(rect));
+            }
+            [queue addObject:sub];
+        }
+    }
+    return isfinite(firstLabelY) ? MAX(20.0, firstLabelY) : 36.0;
+}
+
 static void YGLApplyLayoutNow(UIView *card) {
     if (card == nil || card.window == nil) return;
 
@@ -326,11 +351,41 @@ static void YGLApplyLayoutNow(UIView *card) {
     YGLWidenCard(card);
     YGLSpanContent(card);
 
-    if (actions.count != 2) {
-        // One row, or three and more: keep UIKit's stacking, just capsule each row.
+    if (actions.count >= 3) {
+        // Keep multi-action alerts vertical, but separate each action into its
+        // own full-width capsule instead of letting adjacent rows merge.
+        const CGFloat sideInset = 18.0;
+        const CGFloat rowGap = 16.0;
+        const CGFloat bottomInset = YGLTopContentInset(card);
+        const CGFloat pillWidth = MAX(80.0, size.width - 2.0 * sideInset);
+        const CGFloat pillHeight = 52.0;
+        CGFloat totalHeight = pillHeight * actions.count + rowGap * (actions.count - 1);
+        CGFloat y = size.height - bottomInset - totalHeight;
+
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
         for (UIView *actionView in actions) {
+            if (objc_getAssociatedObject(actionView, &kYGLPillSavedFrameKey) == nil) {
+                objc_setAssociatedObject(actionView, &kYGLPillSavedFrameKey,
+                                         [NSValue valueWithCGRect:actionView.frame],
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            actionView.transform = CGAffineTransformIdentity;
+            CGRect inCard = CGRectMake((size.width - pillWidth) * 0.5, y, pillWidth, pillHeight);
+            CGRect wanted = [card convertRect:inCard toView:actionView.superview];
+            objc_setAssociatedObject(actionView, &kYGLPillTargetFrameKey, [NSValue valueWithCGRect:wanted], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            wanted.size.height = pillHeight;
+            actionView.frame = wanted;
+            y += pillHeight + rowGap;
             YGLStylePill(actionView, card, dark, scale);
         }
+        [CATransaction commit];
+        return;
+    }
+
+    if (actions.count != 2) {
+        // A single action keeps UIKit's native placement, styled as one pill.
+        for (UIView *actionView in actions) YGLStylePill(actionView, card, dark, scale);
         return;
     }
 
@@ -354,10 +409,11 @@ static void YGLApplyLayoutNow(UIView *card) {
 
     // iOS 26 proportions, measured off the reference alert: the pills are 31.5%
     // of the card height, 8% off the bottom, 5% in from the sides.
-    const CGFloat sideInset = MAX(size.width * 0.05, 14.0);
-    const CGFloat pillGap = MAX(size.width * 0.032, 10.0);
-    CGFloat pillHeight = MIN(MAX(size.height * 0.315, 44.0), 58.0);
-    const CGFloat bottomInset = MAX(size.height * 0.08, 10.0);
+    const CGFloat sideInset = MAX(size.width * 0.065, 20.0);
+    const CGFloat pillGap = MAX(size.width * 0.05, 16.0);
+    CGFloat pillHeight = MIN(MAX(size.height * 0.27, 42.0), 50.0);
+    // Both two- and multi-action alerts use the same title-to-edge inset.
+    const CGFloat bottomInset = YGLTopContentInset(card);
 
     const CGFloat pillWidth = (size.width - 2.0 * sideInset - pillGap) * 0.5;
     if (pillWidth < 40.0) return;
