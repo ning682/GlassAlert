@@ -35,18 +35,16 @@ static BOOL BelongsTo(UIView *hit, UIView *action) {
 @end
 @interface ReentrantCard : UIView
 @property(nonatomic) NSUInteger passes;
+@property(nonatomic) NSUInteger depth;
 @end
 @implementation ReentrantCard
 - (void)layoutSubviews {
+    self.depth++;
+    Check(self.depth < 8, @"layout does not synchronously recurse indefinitely");
     [super layoutSubviews];
     self.passes++;
-    if (self.passes == 3) fprintf(stderr, "STACK %s\n", [NSThread.callStackSymbols.description UTF8String]);
-    if (self.passes == 2 || self.passes == 10 || self.passes == 490) {
-        fprintf(stderr, "PASS %lu card=%s bounds=%s\n", (unsigned long)self.passes, NSStringFromCGRect(self.frame).UTF8String, NSStringFromCGRect(self.bounds).UTF8String);
-        for (UIView *v in self.subviews) fprintf(stderr, " CHILD %s frame=%s bounds=%s\n", NSStringFromClass(v.class).UTF8String, NSStringFromCGRect(v.frame).UTF8String, NSStringFromCGRect(v.bounds).UTF8String);
-    }
-    Check(self.passes < 500, @"layout does not recurse indefinitely");
     YuGlassAlertApplyLayout(self);
+    self.depth--;
 }
 @end
 
